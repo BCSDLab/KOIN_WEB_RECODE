@@ -23,9 +23,12 @@ export function validateAnalyticsConfig(config) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const config = Object.fromEntries(readFileSync(process.argv[2] ?? '.env', 'utf8')
-    .split(/\r?\n/).filter(line => line.includes('=') && !line.startsWith('#'))
-    .map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+  const config = Object.fromEntries(
+    readFileSync(process.argv[2] ?? '.env', 'utf8')
+      .split(/\r?\n/)
+      .filter((line) => line.includes('=') && !line.startsWith('#'))
+      .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
+  );
   validateAnalyticsConfig(config);
   console.log('Analytics destination configuration validated.');
 }
