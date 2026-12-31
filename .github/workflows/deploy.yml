@@ -5,6 +5,11 @@ on:
     branches:
       - develop
   workflow_dispatch:
+    inputs:
+      send_slack:
+        description: '배포 결과를 Slack에 전송'
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}
@@ -36,6 +41,7 @@ jobs:
         run: |
           bash -n scripts/deploy/server/stage-deploy.sh
           python3 scripts/deploy/tests/test_stage_deploy.py
+          node --test scripts/deploy/tests/test_analytics_env.mjs
 
   build-and-deploy:
     needs:
@@ -70,8 +76,9 @@ jobs:
         env:
           NEXT_PUBLIC_API_PATH: ${{ secrets.NEXT_PUBLIC_API_PATH }}
           NEXT_PUBLIC_NAVER_MAPS_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_NAVER_MAPS_CLIENT_ID }}
-          NEXT_PUBLIC_GOOGLE_ANALYTICS_ID: ${{ secrets.NEXT_PUBLIC_GOOGLE_ANALYTICS_ID }}
-          NEXT_PUBLIC_GTM_ID: ${{ secrets.NEXT_PUBLIC_GTM_ID }}
+          NEXT_PUBLIC_GOOGLE_ANALYTICS_ID: ${{ vars.NEXT_PUBLIC_GOOGLE_ANALYTICS_ID || secrets.NEXT_PUBLIC_GOOGLE_ANALYTICS_ID }}
+          # production에 이미 등록된 밑줄 두 개 이름도 호환한다.
+          NEXT_PUBLIC_GTM_ID: ${{ secrets.NEXT_PUBLIC_GTM_ID || secrets.NEXT_PUBLIC__GTM_ID }}
           NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
         run: |
           echo "NEXT_PUBLIC_API_PATH=$NEXT_PUBLIC_API_PATH" >> .env
@@ -81,6 +88,9 @@ jobs:
           echo "NEXT_PUBLIC_SENTRY_DSN=$NEXT_PUBLIC_SENTRY_DSN" >> .env
           echo "NEXT_PUBLIC_SENTRY_ENVIRONMENT=$SENTRY_ENVIRONMENT" >> .env
           echo "NEXT_PUBLIC_SENTRY_RELEASE=${{ github.sha }}" >> .env
+
+      - name: Validate analytics destination before build
+        run: node scripts/deploy/validate-analytics-env.mjs .env
 
       - name: Build
         run: yarn build
@@ -190,7 +200,7 @@ jobs:
 
   notify:
     needs: [build-and-deploy]
-    if: always()
+    if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.send_slack) }}
     uses: BCSDLab/.github/.github/workflows/notify-deploy.yml@v1
     with:
       track: frontend
